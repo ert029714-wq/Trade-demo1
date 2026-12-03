@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="apple-mobile-web-app-title" content="Trade Demo" />
+  <meta name="description" content="Mobile-sized trading interface demo. Simulated prices only; not connected to a broker." />
+  <title>Trade Demo</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --border: #1a1a1a;
+      --text: #ffffff;
+      --muted: #8a8a8a;
+      --blue: #3b82f6;
+      --red: #ef4444;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%; height: 100%; min-height: 100%;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow: hidden; overscroll-behavior: none;
+      -webkit-text-size-adjust: 100%;
+    }
+    body { padding: 0 !important; }
+    #app {
+      display: flex; flex-direction: column;
+      height: 100%; height: 100vh; height: 100dvh;
+      width: 100%; max-width: 430px; margin: 0 auto;
+      position: relative; overflow: hidden;
+    }
+
+    /* Floating P/L – BLUE when positive */
+    .floating-pl {
+      text-align: center; font-size: 18px; font-weight: 600;
+      padding: 0; margin: 0; letter-spacing: -0.3px;
+      white-space: nowrap; justify-self: center;
+    }
+    .floating-pl.positive { color: var(--blue); }
+    .floating-pl.negative { color: var(--red); }
+    .floating-pl.zero { color: #fff; }
+
+    .top-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 2px 16px 8px;
+    }
+    .top-bar .wallet {
+      width: 26px; height: 26px; border-radius: 50%; background: #1c1c1c;
+      display: flex; align-items: center; justify-content: center; font-size: 13px;
+    }
+    .top-bar .currency { font-size: 14px; font-weight: 500; color: #9ca3af; }
+    .top-bar .plus {
+      width: 26px; height: 26px; border-radius: 50%; background: #1c1c1c;
+      border: none; color: #fff; font-size: 18px;
+      display: flex; align-items: center; justify-content: center;
+    }
+
+    .account { padding: 2px 16px 6px; font-size: 13px; }
+    .account-row { display: flex; justify-content: space-between; padding: 2.5px 0; }
+    .account-row .value { font-variant-numeric: tabular-nums; }
+
+    .progress {
+      padding: 3px 16px 7px; font-size: 11px; color: var(--blue); text-align: center;
+    }
+
+    .progress { display: none !important; }
+
+    .pos-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 16px 5px; font-size: 12.5px; color: #6b7280;
+      border-top: 1px solid var(--border);
+    }
+
+    .positions {
+      flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    }
+
+    .pos-item {
+      display: flex; justify-content: space-between; align-items: flex-start;
+      padding: 8px 16px; border-bottom: 1px solid #111;
+    }
+    .pos-left { display: flex; flex-direction: column; gap: 1px; }
+    .pos-symbol { font-size: 13.5px; font-weight: 500; }
+    .pos-symbol .side { font-weight: 600; color: var(--blue); }
+    .pos-prices { font-size: 11.5px; color: #6b7280; font-variant-numeric: tabular-nums; }
+    .pos-pnl {
+      font-size: 13.5px; font-weight: 500; font-variant-numeric: tabular-nums;
+      min-width: 52px; text-align: right;
+    }
+    .pos-pnl.positive { color: var(--blue); }
+    .pos-pnl.negative { color: var(--red); }
+
+    .empty {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      height: 100%; color: #6b7280; text-align: center; padding: 30px 20px; gap: 14px;
+    }
+    .empty .icon { width: 132px; height: 143px; opacity: 1; flex: 0 0 auto; }
+    .empty .title { font-size: 15px; color: #e5e7eb; font-weight: 500; }
+
+    .robot-bar {
+      padding: 11px 16px; border-top: 1px solid #1a1a1a; background: #000;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .robot-info { flex: 1; font-size: 13px; }
+    .robot-info .title { font-weight: 600; margin-bottom: 1px; }
+    .robot-info .status { color: #6b7280; font-size: 11.5px; }
+    .robot-info .status.on { color: var(--blue); }
+
+    .robot-toggle {
+      position: relative; width: 50px; height: 28px; background: #333;
+      border-radius: 14px; border: none; cursor: pointer; transition: background 0.25s;
+    }
+    .robot-toggle.on { background: var(--blue); }
+    .robot-toggle::after {
+      content: ''; position: absolute; top: 3px; left: 3px;
+      width: 22px; height: 22px; background: white; border-radius: 50%;
+      transition: transform 0.25s;
+    }
+    .robot-toggle.on::after { transform: translateX(22px); }
+
+    /* Bottom navigation only — proportions and boldness matched to the reference */
+    .bottom-nav {
+      display: flex;
+      justify-content: space-around;
+      align-items: center;
+      gap: 0;
+      margin: 0 4.5% max(10px, env(safe-area-inset-bottom));
+      padding: 3px;
+      height: 53px;
+      min-height: 53px;
+      background: #191919;
+      border: 1px solid #303030;
+      border-radius: 999px;
+      box-sizing: border-box;
+      flex-shrink: 0;
+    }
+    .nav-item {
+      flex: 1 1 20%;
+      min-width: 0;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2px 0;
+      margin: 0;
+      background: transparent;
+      border: 0;
+      border-radius: 999px;
+      color: #f4f4f4;
+      font-size: 9.5px;
+      font-weight: 500;
+      line-height: 1.15;
+      gap: 2px;
+      position: relative;
+      white-space: nowrap;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .nav-item.active {
+      color: #36a9f4;
+      background: #303033;
+    }
+    .nav-item.active.red { color: #ffffff; background: #b3261e; }
+    .nav-item svg {
+      display: block;
+      width: 19px;
+      height: 19px;
+      flex: 0 0 19px;
+      stroke-width: 2.35;
+      overflow: visible;
+    }
+    .nav-item .nav-icon-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      background: transparent;
+    }
+    .nav-item.active .nav-icon-wrap {
+      background: transparent;
+      border-radius: 0;
+      padding: 0;
+    }
+    .nav-item .center-pill { display: none; }
+
+    @media (max-width: 360px) {
+      .bottom-nav { margin-left: 3.5%; margin-right: 3.5%; }
+      .nav-item { font-size: 9px; }
+      .nav-item svg { width: 18px; height: 18px; flex-basis: 18px; }
+    }
+
+    .toast {
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0.9);
+      background: rgba(20,20,20,0.95); color: white; padding: 12px 20px;
+      border-radius: 11px; font-size: 13.5px; opacity: 0; transition: all 0.25s;
+      z-index: 100; pointer-events: none; text-align: center; max-width: 80%;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  </style>
+
+<style>
+/* MT5-style visual sizing tuned to the supplied iPhone 14 Pro Max reference */
+html, body {
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  background: #000 !important;
+  color: #f5f5f5 !important;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Arial, sans-serif !important;
+}
+body {
+  height: 100dvh;
+  min-height: 100dvh;
+  display: flex;
+}
+#app {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 430px;
+  height: 100%;
+  min-height: 0;
+  margin: 0 auto;
+  padding-top: max(env(safe-area-inset-top), 8px);
+  padding-bottom: max(env(safe-area-inset-bottom), 0px);
+  box-sizing: border-box;
+}
+.top-bar {
+  padding: 8px 20px 18px !important;
+  min-height: 62px;
+}
+.top-bar {
+  display: grid !important;
+  grid-template-columns: 52px minmax(0, 1fr) 52px !important;
+  align-items: center !important;
+  column-gap: 8px !important;
+  padding: 8px 20px 18px !important;
+  min-height: 62px;
+}
+.top-bar .wallet {
+  display: flex !important;
+  width: 52px !important;
+  height: 52px !important;
+  border-radius: 50% !important;
+  background: #191919 !important;
+  border: 1px solid #303030 !important;
+  color: #eeeeee !important;
+  align-items: center !important;
+  justify-content: center !important;
+  justify-self: start !important;
+}
+.top-bar .floating-pl.zero {
+  color: #9ca3af !important;
+}
+.top-bar .floating-pl {
+  justify-self: center !important;
+  text-align: center !important;
+  width: 100% !important;
+}
+.top-bar .plus {
+  justify-self: end !important;
+}
+.floating-pl {
+  font-size: 22px !important;
+  line-height: 1.25;
+  font-weight: 700 !important;
+  letter-spacing: 0 !important;
+  color: #0788f9 !important;
+}
+.top-bar .plus {
+  width: 44px !important;
+  height: 44px !important;
+  font-size: 30px !important;
+  font-weight: 300 !important;
+  background: #191919 !important;
+  border: 1px solid #303030 !important;
+}
+.account {
+  padding: 2px 20px 12px !important;
+  font-size: 16px !important;
+  line-height: 1.42 !important;
+  font-weight: 400 !important;
+}
+.account-row {
+  padding: 1px 0 !important;
+  min-height: 23px;
+}
+.account-row .value {
+  font-size: 16px !important;
+  font-weight: 400 !important;
+  font-variant-numeric: tabular-nums;
+}
+.pos-header {
+  padding: 8px 20px 7px !important;
+  font-size: 14px !important;
+  line-height: 1.25;
+  font-weight: 700 !important;
+  color: #f5f5f5 !important;
+  border-top: 1px solid #181818 !important;
+  border-bottom: 1px solid #111 !important;
+}
+.pos-header span:first-child { font-weight: 700 !important; }
+.positions {
+  /* Use the available screen area for the trade list; rows can breathe. */
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-top: 6px;
+  padding-bottom: 12px;
+}
+.pos-item {
+  min-height: 76px !important;
+  padding: 14px 20px !important;
+}
+.pos-left { gap: 5px !important; }
+.pos-symbol {
+  font-size: 17px !important;
+  line-height: 1.3 !important;
+}
+.pos-prices {
+  font-size: 15px !important;
+  line-height: 1.3 !important;
+}
+.pos-pnl {
+  font-size: 22px !important;
+  line-height: 1.15 !important;
+}
+.pos-item {
+  align-items: center !important;
+  padding: 10px 20px !important;
+  min-height: 56px;
+  border-bottom: 0 !important;
+}
+.pos-left { gap: 3px !important; }
+.pos-symbol {
+  font-size: 16px !important;
+  line-height: 1.25 !important;
+  font-weight: 700 !important;
+  color: #f5f5f5 !important;
+  letter-spacing: -0.25px;
+}
+.pos-symbol .side {
+  color: #0788f9 !important;
+  font-weight: 700 !important;
+}
+.pos-prices {
+  font-size: 15px !important;
+  line-height: 1.25 !important;
+  color: #b6b6b6 !important;
+  font-weight: 400 !important;
+  font-variant-numeric: tabular-nums;
+}
+.pos-pnl {
+  min-width: 58px !important;
+  font-size: 22px !important;
+  line-height: 1 !important;
+  font-weight: 700 !important;
+  color: #0788f9 !important;
+  letter-spacing: -0.3px;
+}
+.pos-pnl.positive { color: #0788f9 !important; }
+.pos-pnl.negative { color: #ef4444 !important; }
+.bottom-nav {
+  height: 60px !important;
+  min-height: 60px !important;
+  margin: 0 20px 12px !important;
+  padding: 3px !important;
+  background: #191919 !important;
+  border: 1px solid #343434 !important;
+  border-radius: 999px !important;
+}
+.nav-item {
+  font-size: 10px !important;
+  font-weight: 500 !important;
+  line-height: 1.15 !important;
+  gap: 3px !important;
+  color: #f5f5f5 !important;
+}
+.nav-item svg {
+  width: 22px !important;
+  height: 22px !important;
+  flex-basis: 22px !important;
+  stroke-width: 2.35 !important;
+}
+.nav-item.active {
+  color: #0788f9 !important;
+  background: #343434 !important;
+}
+.robot-bar {
+  padding: 10px 20px !important;
+}
+.robot-info .title { font-size: 14px !important; font-weight: 700 !important; }
+.robot-info .status { font-size: 12px !important; }
+@media (max-width: 360px) {
+  .account { font-size: 15px !important; }
+  .pos-symbol { font-size: 15px !important; }
+  .pos-prices { font-size: 14px !important; }
+  .pos-pnl { font-size: 20px !important; }
+  .bottom-nav { margin-left: 14px !important; margin-right: 14px !important; }
+}
+
+/* Natural MT5-style position rows: 8 compact rows, with room for 2 more below. */
+html, body {
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  overflow: hidden !important;
+}
+body {
+  height: 100dvh;
+  min-height: 100dvh;
+  display: flex;
+}
+#app {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 430px;
+  height: 100dvh;
+  min-height: 0;
+  margin: 0 auto;
+  padding-top: max(env(safe-area-inset-top), 4px);
+  /* Bring the navigation 8px closer to the bottom while preserving home-indicator clearance. */
+  padding-bottom: max(calc(env(safe-area-inset-bottom) - 8px), 4px);
+  overflow: hidden;
+}
+.top-bar {
+  flex: 0 0 58px;
+  min-height: 58px;
+  padding: 3px 20px 5px !important;
+}
+.top-bar .wallet {
+  width: 44px !important;
+  height: 44px !important;
+}
+.top-bar .plus {
+  width: 40px !important;
+  height: 40px !important;
+}
+.account {
+  flex: 0 0 auto;
+  padding: 0 20px 7px !important;
+  font-size: 14px !important;
+  line-height: 1.2 !important;
+  font-weight: 400 !important;
+}
+.account-row {
+  min-height: 0 !important;
+  padding: 1px 0 !important;
+}
+.account-row .value {
+  font-size: 14px !important;
+  font-weight: 400 !important;
+}
+.pos-header {
+  flex: 0 0 34px;
+  min-height: 34px;
+  padding: 5px 20px !important;
+  font-size: 12px !important;
+  line-height: 1.2 !important;
+  font-weight: 500 !important;
+  color: #9a9a9a !important;
+}
+.pos-header span:first-child { font-weight: 500 !important; }
+.positions {
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+}
+.pos-item {
+  display: flex !important;
+  flex: 0 0 56px !important;
+  height: 56px !important;
+  min-height: 56px !important;
+  padding: 7px 20px !important;
+  align-items: center !important;
+  border-bottom: 1px solid #171717 !important;
+}
+.pos-left {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+  min-width: 0;
+}
+.pos-symbol {
+  font-size: 14px !important;
+  line-height: 1.2 !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+  color: #ededed !important;
+}
+.pos-symbol .side {
+  color: #0788f9 !important;
+  font-weight: 500 !important;
+}
+.pos-prices {
+  font-size: 11.5px !important;
+  line-height: 1.2 !important;
+  color: #858585 !important;
+  font-weight: 400 !important;
+}
+.pos-pnl {
+  min-width: 58px !important;
+  font-size: 16px !important;
+  line-height: 1.1 !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+  color: #0788f9 !important;
+}
+.pos-pnl.positive { color: #0788f9 !important; }
+.pos-pnl.negative { color: #ef4444 !important; }
+.robot-bar {
+  flex: 0 0 auto;
+  padding: 7px 20px !important;
+}
+.robot-info .title { font-size: 13px !important; font-weight: 500 !important; }
+.robot-info .status { font-size: 11px !important; }
+.bottom-nav {
+  flex: 0 0 56px;
+  height: 56px !important;
+  min-height: 56px !important;
+  margin: 0 20px 0 !important;
+}
+.nav-item svg {
+  width: 20px !important;
+  height: 20px !important;
+  flex-basis: 20px !important;
+}
+@media (max-width: 360px) {
+  .pos-symbol { font-size: 13px !important; }
+  .pos-prices { font-size: 11px !important; }
+  .pos-pnl { font-size: 15px !important; }
+  .pos-item { padding-left: 16px !important; padding-right: 16px !important; }
+}
+/* Drawdown changes only the active Trade button's blue accent to red.
+   Keep the button's dark background and all other navigation buttons unchanged. */
+.bottom-nav .nav-item.active.red,
+.bottom-nav .nav-item.active.red:focus,
+.bottom-nav .nav-item.active.red:active {
+  color: #ef4444 !important;
+  background: #343434 !important;
+}
+.bottom-nav .nav-item.active.red svg {
+  color: #ef4444 !important;
+  stroke: #ef4444 !important;
+}
+</style>
+
+</head><body>
+  <div id="app">
+    <div class="top-bar">
+      <div class="wallet" aria-label="Account">
+        <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="5" width="18" height="14" rx="1.5"></rect>
+          <path d="M3 9h18"></path>
+          <path d="M7 14h2m3 0h2m3 0h1"></path>
+        </svg>
+      </div>
+      <div class="floating-pl zero" id="floatingPL">0.00</div>
+      <button class="plus" onclick="toast('+')">+</button>
+    </div>
+
+    <div class="account">
+      <div class="account-row"><span>Balance:</span><span class="value" id="bal">20.00</span></div>
+      <div class="account-row"><span>Equity:</span><span class="value" id="eq">20.00</span></div>
+      <div class="account-row" id="marginRow"><span>Margin:</span><span class="value" id="mar">0.00</span></div>
+      <div class="account-row"><span>Free Margin:</span><span class="value" id="free">20.00</span></div>
+      <div class="account-row" id="marginLevelRow"><span>Margin Level (%):</span><span class="value" id="ml">—</span></div>
+    </div>
+
+    <div class="progress" id="progress">Target: $20.00 → $950 (0%)</div>
+
+    <div class="pos-header">
+      <span>Positions</span>
+      <span id="posCount">0 / 8</span>
+    </div>
+
+    <div class="positions" id="positionsList"></div>
+
+    <div class="robot-bar" id="robotBar" style="display:flex;">
+      <div class="robot-info">
+        <div class="title">Auto Trading Robot</div>
+        <div class="status" id="robotStatus">Off · Ready</div>
+      </div>
+      <button class="robot-toggle" id="robotBtn" onclick="toggleRobot()"></button>
+    </div>
+
+    <div class="bottom-nav">
+      <button class="nav-item">
+        <div class="nav-icon-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M7 21V5m0 0L3.5 8.5M7 5l3.5 3.5"/><path d="M17 3v16m0 0l-3.5-3.5M17 19l3.5-3.5"/>
+          </svg>
+        </div>
+        Quotes
+      </button>
+      <button class="nav-item">
+        <div class="nav-icon-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 2v20" stroke-width="2.8"/><path d="M3.8 7h4.4v7.5H3.8z" fill="currentColor" stroke-width="1.8"/><path d="M17.5 2v20" stroke-width="2.8"/><path d="M15.3 6h4.4v10h-4.4z" fill="#191919" stroke-width="2.2"/>
+          </svg>
+        </div>
+        Chart
+      </button>
+      <button class="nav-item active" id="tradeNav">
+        <div class="nav-icon-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2.5" y="2.5" width="19" height="19" rx="1.5" stroke-width="2.5"/>
+            <path d="M5.5 15.5l4.2-5 3.4 2.8 5.3-7" stroke-width="2.8"/>
+          </svg>
+        </div>
+        Trade
+      </button>
+      <button class="nav-item">
+        <div class="nav-icon-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4.2 8.2A9.2 9.2 0 1 1 3.5 14" stroke-width="2.5"/>
+            <path d="M1.8 4.8v5.3h5.3M12 6.2v6l4.2 3.1" stroke-width="2.5"/>
+          </svg>
+        </div>
+        History
+      </button>
+      <button class="nav-item">
+        <div class="nav-icon-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9.7 2h4.6l.7 3a7.5 7.5 0 0 1 1.7 1l2.9-1.1 2.3 4-2.2 2.1a7.7 7.7 0 0 1 0 2l2.2 2.1-2.3 4-2.9-1.1a7.5 7.5 0 0 1-1.7 1l-.7 3H9.7l-.7-3a7.5 7.5 0 0 1-1.7-1l-2.9 1.1-2.3-4 2.2-2.1a7.7 7.7 0 0 1 0-2L2.1 8.9l2.3-4 2.9 1.1a7.5 7.5 0 0 1 1.7-1z" stroke-width="2.2"/><circle cx="12" cy="12" r="3.1" stroke-width="2.4"/>
+          </svg>
+        </div>
+        Settings
+      </button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    /*
+      RULES:
+      - Start Balance = 20
+      - Target = 950
+      - Only BUY positions
+      - Always 8 positions per round
+      - Start price = 3651.00          ← original price kept
+      - Start lot = 0.01
+      - Close all 8 when price reaches open + 1.00
+      - Profit per position = lot * 100
+      - When round closes → current positions DISAPPEAR, then new 8 RE-APPEAR immediately
+      - Lot increases by +0.01 each new round
+      - Entire process finishes in ≤ 60 seconds
+    */
+
+    const state = {
+      balance: 20.00,
+      target: 950,
+      positions: [],
+      lot: 0.01,
+      price: 3651.00,
+      openPrice: 3651.00,
+      robotOn: false,
+      robotTimer: null,
+      round: 1,
+      startTime: 0,
+      isClosing: false,
+      isOpening: false,
+      nextTicket: 100001
+    };
+
+    function money(n) {
+      return n.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    }
+
+    function toast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 1300);
+    }
+
+    // XAUUSD demo contract assumption: 100 troy ounces per 1.00 lot.
+    // This is a simulator setting; real brokers may use different contract specifications.
+    const CONTRACT_SIZE = 100;
+
+    function calcPnL(pos) {
+      // BUY positions open at the recorded price and are marked to the current
+      // simulated market price. Each position therefore has its own floating P/L.
+      const diff = state.price - pos.open;
+      return +((diff * CONTRACT_SIZE) * pos.lot).toFixed(2);
+    }
+
+    function totalFloating() {
+      return state.positions.reduce((s, p) => s + calcPnL(p), 0);
+    }
+
+    // MT5-style margin estimate: contract size × market price × lots ÷ leverage.
+    // Assumptions for this simulator: XAUUSD contract size = 100 oz, leverage = 1:2000.
+    const LEVERAGE = 2000;
+
+    function usedMargin() {
+      const totalLots = state.positions.reduce((s, p) => s + p.lot, 0);
+      return +((totalLots * CONTRACT_SIZE * state.price) / LEVERAGE).toFixed(2);
+    }
+
+    function updateUI() {
+      const floating = totalFloating();
+      const equity = +(state.balance + floating).toFixed(2);
+      const margin = usedMargin();
+      const free = +(equity - margin).toFixed(2);
+      const ml = margin > 0 ? +((equity / margin) * 100).toFixed(2) : 0;
+
+      const plEl = document.getElementById('floatingPL');
+      const hasOpenPositions = state.positions.length > 0;
+      if (!hasOpenPositions) {
+        plEl.textContent = 'USD';
+        plEl.className = 'floating-pl zero';
+      } else {
+        plEl.textContent = money(floating);
+        if (floating > 0.05) plEl.className = 'floating-pl positive';
+        else if (floating < -0.05) plEl.className = 'floating-pl negative';
+        else plEl.className = 'floating-pl zero';
+      }
+
+      const tradeNav = document.getElementById('tradeNav');
+      if (hasOpenPositions && floating < -0.05) {
+        tradeNav.classList.add('red');
+      } else {
+        tradeNav.classList.remove('red');
+      }
+
+      document.getElementById('bal').textContent = money(state.balance);
+      document.getElementById('eq').textContent = money(equity);
+      document.getElementById('mar').textContent = money(margin);
+      document.getElementById('free').textContent = money(free);
+      document.getElementById('ml').textContent = margin > 0 ? ml.toFixed(2) : '—';
+
+      // Match MT5 account summary: show margin rows only while positions are open.
+      document.getElementById('marginRow').style.display = hasOpenPositions ? 'flex' : 'none';
+      document.getElementById('marginLevelRow').style.display = hasOpenPositions ? 'flex' : 'none';
+      document.getElementById('posCount').textContent = '…';
+
+      const pct = Math.min(100, ((state.balance - 20) / (950 - 20)) * 100);
+      document.getElementById('progress').textContent =
+        `Target: $${money(state.balance)} → $950  (${pct.toFixed(1)}%)  |  Round ${state.round}  Lot ${state.lot.toFixed(2)}`;
+
+      renderPositions();
+    }
+
+    function renderPositions() {
+      const list = document.getElementById('positionsList');
+
+      if (state.positions.length === 0) {
+        list.innerHTML = `
+          <div class="empty">
+            <svg class="icon" viewBox="0 0 160 180" fill="none" stroke="#f5f5f5" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M16 126 L83 69 L109 94 L151 43" />
+              <path d="M121 43 H151 V73" />
+              <path d="M34 166 L75 125" />
+              <path d="M91 166 L132 125" />
+            </svg>
+
+          </div>`;
+        return;
+      }
+
+      list.innerHTML = state.positions.map(p => {
+        const pnl = calcPnL(p);
+        const cls = pnl >= 0 ? 'positive' : 'negative';
+        return `
+          <div class="pos-item">
+            <div class="pos-left">
+              <div class="pos-symbol">
+                XAUUSD <span class="side">buy ${p.lot.toFixed(2)}</span>
+              </div>
+              <div class="pos-prices">${p.open.toFixed(2)} → ${state.price.toFixed(2)}</div>
+            </div>
+            <div class="pos-pnl ${cls}">${money(pnl)}</div>
+          </div>`;
+      }).join('');
+    }
+
+    function openRound() {
+      state.positions = [];
+      state.openPrice = state.price;
+      state.isOpening = true;
+
+      // Open all 8 positions together in a single update.
+      const openedAt = Date.now();
+      for (let i = 0; i < 8; i++) {
+        state.positions.push({
+          id: state.nextTicket++,
+          open: state.price,
+          lot: state.lot,
+          openedAt
+        });
+      }
+
+      state.isOpening = false;
+      updateUI();
+    }
+
+    function closeRound() {
+      if (state.isClosing) return;
+      state.isClosing = true;
+
+      // Close positions one at a time, realizing each position's actual P/L.
+      function closeNext() {
+        if (state.positions.length > 0) {
+          const position = state.positions.shift();
+          const realized = calcPnL(position);
+          state.balance = +(state.balance + realized).toFixed(2);
+          updateUI();
+          setTimeout(closeNext, 20);
+          return;
+        }
+
+        // Begin the next round only after all 8 positions have closed.
+        setTimeout(() => {
+          state.price = +(state.openPrice + 1.00).toFixed(2);
+          state.lot = +(state.lot + 0.01).toFixed(2);
+          state.round++;
+
+          if (state.balance >= state.target) {
+            // Stop cleanly at $950
+            state.robotOn = false;
+            document.getElementById('robotBtn').classList.remove('on');
+            document.getElementById('robotBtn').style.display = '';
+            document.getElementById('robotBar').style.display = 'flex';
+            document.getElementById('robotStatus').textContent = '🎯 Target reached';
+            document.getElementById('robotStatus').classList.remove('on');
+            toast('🎯 Target $950 reached!');
+            state.isClosing = false;
+            updateUI();
+            return;
+          }
+
+          openRound();
+          state.isClosing = false;
+          updateUI();
+        }, 140);
+      }
+
+      closeNext();
+    }
+
+    function toggleRobot() {
+      state.robotOn = !state.robotOn;
+      const btn = document.getElementById('robotBtn');
+      const status = document.getElementById('robotStatus');
+
+      if (state.robotOn) {
+        btn.classList.add('on');
+        btn.style.display = '';
+        // Hide the entire robot switch bar while the robot is running.
+        document.getElementById('robotBar').style.display = 'none';
+        status.textContent = 'On · Running';
+        status.classList.add('on');
+        // Startup toast hidden by design.
+
+        state.balance = 20.00;
+        state.positions = [];
+        state.price = 3651.00;
+        state.lot = 0.01;
+        state.round = 1;
+        state.startTime = Date.now();
+        state.isClosing = false;
+        state.isOpening = false;
+
+        openRound();
+        updateUI();
+        runRobot();
+      } else {
+        btn.classList.remove('on');
+        document.getElementById('robotBar').style.display = 'flex';
+        status.textContent = state.positions.length ? 'Off · Positions remain open' : 'Off · Ready';
+        status.classList.remove('on');
+        if (state.robotTimer) {
+          clearTimeout(state.robotTimer);
+          state.robotTimer = null;
+        }
+      }
+    }
+
+    function runRobot() {
+      if (!state.robotOn) return;
+
+      // Already at target
+      if (state.balance >= state.target) {
+        state.positions = [];
+        state.robotOn = false;
+        document.getElementById('robotBtn').classList.remove('on');
+        document.getElementById('robotBtn').style.display = '';
+          document.getElementById('robotBar').style.display = 'flex';
+        document.getElementById('robotStatus').textContent = '🎯 Target reached';
+        document.getElementById('robotStatus').classList.remove('on');
+        toast('🎯 Target $950 reached!');
+        updateUI();
+        return;
+      }
+
+      // The target is reached only through realized trading results; no timed
+      // balance adjustment or forced close is applied.
+
+      if (state.isClosing || state.isOpening) {
+        state.robotTimer = setTimeout(runRobot, 35);
+        return;
+      }
+
+      const targetClose = state.openPrice + 1.00;
+      const remaining = targetClose - state.price;
+
+      // Natural up & down floating P/L + stronger upward bias
+      let move;
+      if (remaining <= 0.10) {
+        move = remaining;
+      } else {
+        if (Math.random() < 0.68) {                 // 68% up
+          move = 0.06 + Math.random() * 0.22;
+          if (state.price + move > targetClose) {
+            move = remaining * (0.4 + Math.random() * 0.5);
+          }
+        } else {                                    // 32% down
+          const room = (state.price - state.openPrice) + 0.30;
+          const maxDrop = Math.min(0.12, Math.max(0.03, room));
+          move = -(0.03 + Math.random() * (maxDrop - 0.03));
+        }
+      }
+
+      state.price = +(state.price + move).toFixed(2);
+
+      if (state.price < state.openPrice - 0.35) {
+        state.price = +(state.openPrice - 0.35).toFixed(2);
+      }
+
+      if (state.price >= targetClose) {
+        state.price = +targetClose.toFixed(2);
+        closeRound();
+      }
+
+      updateUI();
+
+      const delay = 110 + Math.random() * 90;
+      state.robotTimer = setTimeout(runRobot, delay);
+    }
+
+    updateUI();
+  </script>
+</body>
+</html>
