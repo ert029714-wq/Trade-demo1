@@ -426,7 +426,8 @@ body {
   min-height: 0;
   margin: 0 auto;
   padding-top: max(env(safe-area-inset-top), 4px);
-  padding-bottom: max(env(safe-area-inset-bottom), 4px);
+  /* Bring the navigation 8px closer to the bottom while preserving home-indicator clearance. */
+  padding-bottom: max(calc(env(safe-area-inset-bottom) - 8px), 4px);
   overflow: hidden;
 }
 .top-bar {
